@@ -59,11 +59,11 @@ dialog{border:0;border-radius:20px;padding:22px;width:min(340px,calc(100vw - 32p
 dialog::backdrop{background:#3a0a14b0}dialog div{display:grid;gap:12px}
 </style></head><body><div id="app"></div><dialog id="menu"></dialog>
 <!-- При кожному викладенні збільшуй версію тут і в усіх ?v= -->
-<script>window.VER=2</script>
-<script src="config.js?v=2"></script>
-<script src="qrcode.js?v=2"></script>
-<script src="engine.js?v=2"></script>
-<script src="net.js?v=2"></script>
+<script>window.VER=3</script>
+<script src="config.js?v=3"></script>
+<script src="qrcode.js?v=3"></script>
+<script src="engine.js?v=3"></script>
+<script src="net.js?v=3"></script>
 <script>
 {
 // ---------- Малюнки
@@ -107,7 +107,7 @@ function show(){
       // Годинники телефонів можуть розходитися, тож відлік іде з моменту, коли цей телефон побачив питання.
       dead=t?.k==code+V.k?t.dead:old&&old.k!='lobby'||now-V.at<4000?now+ms:Math.min(now+ms,Math.max(now,V.at+ms));
       if(mode=='net')mem.set('dead',{k:code+V.k,dead});
-      const u=mem.get('used')||[];if(!u.includes(V.q))mem.set('used',[...u,V.q].slice(-Engine.QUESTIONS.length+20))}}
+      const u=mem.get('used3')||[];if(!u.includes(V.q))mem.set('used3',[...u,V.q].slice(-Engine.QUESTIONS.length+20))}}
   render()}
 const save=()=>mem.set('one',{room,docs});
 // Кожен хід додається у власний документ гравця
@@ -116,7 +116,7 @@ function act(a,as){a={...a,at:Date.now()};
   else db.act(code,a).catch(oops)}
 const turn=a=>({...a,g:V.g,r:V.round,s:V.s});
 function start(){const order=(mode=='one'?docs.map(d=>d.id):V.lobby.map(p=>p.id));
-  act({t:'start',g:V.g+1,order,secs:room.secs,cycles:room.cycles,skip:mem.get('used')||[]},order[0])}
+  act({t:'start',g:V.g+1,order,secs:room.secs,cycles:room.cycles,skip:mem.get('used3')||[]},order[0])}
 const writer=()=>V.writers.find(w=>!V.done.includes(w));
 
 // ---------- Кімната
