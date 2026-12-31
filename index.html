@@ -59,11 +59,11 @@ dialog{border:0;border-radius:20px;padding:22px;width:min(340px,calc(100vw - 32p
 dialog::backdrop{background:#3a0a14b0}dialog div{display:grid;gap:12px}
 </style></head><body><div id="app"></div><dialog id="menu"></dialog>
 <!-- При кожному викладенні збільшуй версію тут і в усіх ?v= -->
-<script>window.VER=3</script>
-<script src="config.js?v=3"></script>
-<script src="qrcode.js?v=3"></script>
-<script src="engine.js?v=3"></script>
-<script src="net.js?v=3"></script>
+<script>window.VER=4</script>
+<script src="config.js?v=4"></script>
+<script src="qrcode.js?v=4"></script>
+<script src="engine.js?v=4"></script>
+<script src="net.js?v=4"></script>
 <script>
 {
 // ---------- Малюнки
@@ -97,11 +97,13 @@ const newRoom=()=>({seed:rnd(2**32),secs:60,cycles:2,ver:VER,out:[],createdAt:Da
 
 // ---------- Стан. mode: null | 'net' (окремі телефони) | 'one' (один телефон, ті самі документи в пам'яті)
 let mode=null,db=null,code='',me='',room=null,docs=[],V=null,stop=null,err='',key='';
-let dead=0,draft='',picked=null,gate=true,said='',closed='';
+let dead=0,draft='',picked=null,gate=true,said='',closed='',live=true;
 let names=mem.get('names')||['','','',''],stage='home',busy=false,joinCode=codeIn();
 
 function show(){
   const old=V;V=Engine.compute(room,docs);
+  // Раунд закрили, поки цей телефон спав: недописане все одно надсилаємо, доки герой не обрав
+  if(mode=='net'&&V.phase=='pick'&&old?.k==V.k&&draft.trim()&&V.writers.includes(me)&&!V.done.includes(me)&&said!=code+V.k){said=code+V.k;const text=draft.trim();setTimeout(()=>act(turn({t:'ans',text})))}
   if(V.k!=old?.k){picked=null;gate=true;const d=mem.get('draft');draft=d?.k==code+V.k?d.text:'';
     if(V.phase=='write'){const now=Date.now(),ms=V.secs*1000,t=mem.get('dead');
       // Годинники телефонів можуть розходитися, тож відлік іде з моменту, коли цей телефон побачив питання.
@@ -131,14 +133,14 @@ async function enter(c){
     code=c;mode='net';mem.set('room',c);history.replaceState(null,'',location.pathname+location.search+'#g-'+c);listen();wake()}
   catch(e){if(e.message=='no room')mem.set('room',null);oops(e)}
   busy=false;render()}
-function listen(){stop?.();stop=db.sub(code,(r,p)=>{room=r;docs=p;show()},oops)}
+function listen(){stop?.();const c=code;stop=db.sub(c,(r,p,l)=>{room=r;docs=p;live=l;show()},e=>{oops(e);setTimeout(()=>{if(mode=='net'&&code==c)listen()},3000)})}
 function leave(){if(mode=='net'){stop?.();stop=null;db.leave(code).catch(()=>{});mem.set('room',null)}else mem.set('one',null);
   mode=V=room=null;docs=[];code=joinCode='';stage='home';err='';history.replaceState(null,'',location.pathname+location.search);render()}
 function reload(){const u=new URL(location.href);u.searchParams.set('v',Math.max(VER,room?.ver||0,...docs.map(d=>d.ver||0)));u.searchParams.set('t',Date.now().toString(36));if(Net.MOCK)u.searchParams.set('mock','');location.replace(u)}
 const link=()=>location.origin+location.pathname+'?v='+VER+(Net.MOCK?'&mock':'')+'#g-'+code;
 async function wake(){try{await navigator.wakeLock?.request('screen')}catch{}}
 let hid=0;
-document.addEventListener('visibilitychange',()=>{if(document.hidden){hid=Date.now();return}if(!mode)return;wake();if(mode=='net'&&Date.now()-hid>3000){db.wake();listen()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){hid=Date.now();return}if(!mode)return;wake();if(mode=='net'&&Date.now()-hid>3000){live=false;db.wake();setTimeout(()=>live=true,6000)}});
 addEventListener('offline',()=>{err='Немає інтернету. Щойно він з\'явиться, гра продовжиться.';render()});
 addEventListener('online',()=>{err='';render()});
 
@@ -177,22 +179,23 @@ function screen(){
     const did=v.done.includes(me),hero=mode=='net'&&mine;
     if(hero||did)return[base+'w',()=>head(quest(1),`<h2 class="mid">${hero?'Це про тебе!':'Відповідь є!'}</h2><p class="mid">${hero?'Прочитай питання вголос. Поки всі пишуть, зроби загадкове обличчя.':'Чекаємо на решту.'}</p><div class="dots" id="dots"></div>${hero?'<button class="link" data-a="swap">Інше питання</button>':''}`)];
     return[base+'e'+(mode=='one'?writer():''),()=>head(quest(1),`<textarea id="ans" maxlength="160" placeholder="Перше, що спало на думку" aria-label="Твоя відповідь">${esc(draft)}</textarea><button data-a="ans">Готово</button><div class="dots" id="dots"></div>`)]}
-  if(v.phase=='pick')return[base+JSON.stringify(v.cards),()=>head(quest(),(mine?'<h3>Обери найкращу відповідь</h3><p>Найближчу до правди або ту, що подобається найбільше.</p>':`<h3>Обирає ${esc(h.name)}</h3><p>Не видавай, де твоя відповідь.</p>`)+v.cards.map((c,i)=>mine?`<button class="card" data-a="sel" data-i="${i}" aria-pressed="false">${esc(c.text)}</button>`:`<div class="card">${esc(c.text)}</div>`).join('')+(mine?'<button data-a="pick" id="pick" disabled>Ось ця найкраща</button>':skip))];
+  if(v.phase=='pick')return[base+JSON.stringify(v.cards),()=>head(quest(),(mine?'<h3>Обери найкращу відповідь</h3><p>Найближчу до правди або ту, що подобається найбільше.</p>':`<h3>Обирає ${esc(h.name)}</h3><p>Не видавай, де твоя відповідь.</p>`)+v.cards.map((c,i)=>mine?`<button class="card ${picked==c.by?'sel':''}" data-a="sel" data-i="${i}" aria-pressed="${picked==c.by}">${esc(c.text)}</button>`:`<div class="card">${esc(c.text)}</div>`).join('')+(mine?`<button data-a="pick" id="pick" ${v.cards.some(c=>c.by==picked)?'':'disabled'}>Ось ця найкраща</button>`:skip))];
   const b=v.cards.find(c=>c.best),w=b&&v.players.find(p=>p.id==b.by);
   return[base+JSON.stringify(v.cards),()=>head(quest(),`<h2 class="mid">${w?`${esc(w.name)} отримує бал!`:'Цього разу без балів'}</h2>`+[...v.cards].sort((a,b)=>b.best-a.best).map(c=>{const a=v.players.find(p=>p.id==c.by);return`<div class="card ${c.best?'best':''}">${esc(c.text)}<small>${pic(a.ch)}${esc(a.name)}</small></div>`}).join('')+`<button data-a="next">${v.round+1>=v.total?'Хто переміг?':'Наступний раунд'}</button><h3>Рахунок</h3>${board()}`)]}
 
+let spot='';const where=()=>V?[V.phase,V.k,gate].join():stage;
 function render(){const[k,f]=screen();
   if(k!=key){key=k;const a=document.activeElement,id=app.contains(a)&&a.id,keep=/^(name|code)$/.test(id)?a.value:null;app.innerHTML=f();
-    const n=id&&document.getElementById(id);if(n&&n!=document.activeElement&&/^(ans|name|code)$/.test(id)){if(keep!=null)n.value=keep;n.focus({preventScroll:true});n.setSelectionRange(9e3,9e3)}else scrollTo(0,0)}
+    const n=id&&document.getElementById(id);if(n&&n!=document.activeElement&&/^(ans|name|code)$/.test(id)){if(keep!=null)n.value=keep;n.focus({preventScroll:true});n.setSelectionRange(9e3,9e3)}else if(spot!=where())scrollTo(0,0);spot=where()}
   const d=$('#dots');if(d&&mode=='net')d.innerHTML=V.players.filter(p=>V.writers.includes(p.id)).map(p=>`<span class="${V.done.includes(p.id)?'ok':''}">${pic(p.ch)}${esc(p.name)}</span>`).join('');tick()}
 function submit(){if(!$('#ans'))return;const text=draft.trim();
   if(mode=='one'){const w=writer();draft='';gate=true;act(turn({t:'ans',text}),w)}
   else if(said!=code+V.k){said=code+V.k;act(turn({t:'ans',text}))}}
 function tick(){const t=$('#time');if(!t||!V)return;const l=Math.max(0,dead-Date.now());t.textContent=Math.ceil(l/1000);$('#bar').style.transform=`scaleX(${Math.min(1,l/V.secs/1000)})`;if(!l)submit()}
 // Якщо хтось зник, раунд закриває перший з тих, хто на зв'язку
-setInterval(()=>{tick();if(mode!='net'||V?.phase!='write'||closed==code+V.k)return;const i=V.players.findIndex(p=>p.id==me);if(i<0)return;
+setInterval(()=>{tick();if(mode!='net'||!live||document.hidden||V?.phase!='write'||closed==code+V.k)return;const i=V.players.findIndex(p=>p.id==me);if(i<0)return;
   const gone=w=>docs.find(d=>d.id==w)?.left,all=V.writers.every(w=>V.done.includes(w)||gone(w));
-  if(Date.now()>(all?0:dead+4000)+(all?0:i*1500)){closed=code+V.k;act(turn({t:'close',got:V.done}))}},250);
+  if(Date.now()>(all?0:dead+4000)+(all?0:i*1500)){closed=code+V.k;act(turn({t:'close'}))}},250);
 
 const saveName=()=>{const n=$('#name')?.value.trim();if(!n){err="Спершу напиши своє ім'я.";render();$('#name').focus();return false}mem.set('name',n);err='';return true};
 app.addEventListener('input',e=>{const i=e.target.id;if(i=='ans'){draft=e.target.value;if(mode=='net')mem.set('draft',{k:code+V.k,text:draft})}else if(i=='name')mem.set('name',e.target.value.trim());else if(/^n\d$/.test(i)){names[+i[1]]=e.target.value;mem.set('names',names)}});

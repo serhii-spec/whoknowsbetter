@@ -130,7 +130,7 @@ const rng = seed => { let a = hash(seed); return () => { a = a + 0x6D2B79F5 | 0;
 const mix = (list, seed) => { const a = [...list], r = rng(seed); for (let i = a.length; i-- > 1;) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const MAX = 6;
 
-// Ходи: start{g,order,secs,cycles,skip}  ans{g,r,s,text}  swap{g,r,s}  close{g,r,s,got}  pick{g,r,s,by}  skip{g,r,s}  next{g,r}
+// Ходи: start{g,order,secs,cycles,skip}  ans{g,r,s,text}  swap{g,r,s}  close{g,r,s}  pick{g,r,s,by}  skip{g,r,s}  next{g,r}
 // g: номер гри в кімнаті, r: раунд, s: скільки разів у раунді змінили питання, at: час ходу.
 function compute(room, docs) {
   const acts = docs.flatMap(d => (Array.isArray(d.acts) ? d.acts : []).filter(a => a && typeof a == 'object').map(a => ({ ...a, id: d.id })))
@@ -162,16 +162,18 @@ function play(room, acts, st, g, name) {
     const now = mine.filter(a => a.s == s), ans = {};
     for (const a of now) if (a.t == 'ans' && a.id != hero && !(a.id in ans)) ans[a.id] = String(a.text ?? '').trim().slice(0, 160);
     const writers = players.filter(p => p.id != hero).map(p => p.id), done = writers.filter(w => w in ans);
-    const close = now.find(a => a.t == 'close' && Array.isArray(a.got));
+    const close = now.find(a => a.t == 'close');
     const pick = now.find(a => a.t == 'pick' && a.id == hero && ans[a.by]), skipped = now.find(a => a.t == 'skip');
-    const shown = writers.filter(w => ans[w] && (!close || close.got.includes(w) || pick?.by == w));
+    // close лише дозволяє йти далі без тих, хто мовчить. Він ніколи не прибирає відповідь: close міг надіслати
+    // телефон, який прокинувся й ще не отримав усіх відповідей. Порядок сталий, тож картки не перестрибують.
+    const shown = mix(writers, room.seed + ':' + g + ':' + r).filter(w => ans[w]);
+    const nx = mine.find(a => a.t == 'next'); // після next раунд закрито, запізнілі ходи його не відкривають
     const v = { g, k: [g, r, s].join('.'), round: r, total, s, hero: heroAt, players, secs, at, q: qs[asked % qs.length], done, writers,
-      cards: mix(shown, room.seed + ':' + g + ':' + r).map(by => ({ by, text: ans[by], best: pick?.by == by })) };
+      cards: shown.map(by => ({ by, text: ans[by], best: pick?.by == by })) };
     asked++;
-    if (!close && done.length < writers.length && !pick && !skipped) return { ...v, phase: 'write' };
-    if (!pick && !skipped && shown.length) return { ...v, phase: 'pick' };
+    if (!close && !nx && done.length < writers.length && !pick && !skipped) return { ...v, phase: 'write' };
+    if (!nx && !pick && !skipped && shown.length) return { ...v, phase: 'pick' };
     if (pick) players.find(p => p.id == pick.by).score++;
-    const nx = mine.find(a => a.t == 'next');
     if (!nx) return { ...v, phase: 'reveal' };
     at = nx.at;
   }

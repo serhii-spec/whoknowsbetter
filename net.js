@@ -35,10 +35,12 @@ async function fire() {
     leave: c => mine(c).set({ left: true }, { merge: true }),
     act: (c, a) => mine(c).set({ acts: firebase.firestore.FieldValue.arrayUnion(a) }, { merge: true }),
     sub(c, cb, fail) {
-      let r, p;
-      const go = () => r && p && cb(r, p);
-      const a = room(c).onSnapshot(s => { if (s.exists) { r = s.data(); go(); } }, fail);
-      const b = room(c).collection('players').onSnapshot(s => { p = s.docs.map(d => ({ ...d.data(), id: d.id })); go(); }, fail);
+      // Поки сервер не відповів хоча б раз, кеш може бути неповним (лише власні ходи), тож його не показуємо.
+      // Третій аргумент cb: чи дані зараз звірені із сервером.
+      let r, p, rOk = false, pOk = false, live = false;
+      const go = () => rOk && pOk && r && cb(r, p, live), all = { includeMetadataChanges: true };
+      const a = room(c).onSnapshot(all, s => { if (!s.metadata.fromCache) rOk = true; if (s.exists) r = s.data(); go(); }, fail);
+      const b = room(c).collection('players').onSnapshot(all, s => { live = !s.metadata.fromCache; if (live) pOk = true; p = s.docs.map(d => ({ ...d.data(), id: d.id })); go(); }, fail);
       return () => { a(); b(); };
     },
     wake: () => db.disableNetwork().then(() => db.enableNetwork()).catch(() => {})
@@ -63,7 +65,7 @@ function mock() {
     sub(c, cb) {
       const f = () => {
         const at = pre + c + '/players/';
-        cb(read(c), Object.keys(localStorage).filter(k => k.startsWith(at)).map(k => ({ ...JSON.parse(localStorage[k]), id: k.slice(at.length) })));
+        cb(read(c), Object.keys(localStorage).filter(k => k.startsWith(at)).map(k => ({ ...JSON.parse(localStorage[k]), id: k.slice(at.length) })), true);
       };
       const st = e => { if (e.key?.startsWith(pre + c)) f(); };
       subs.add(f); addEventListener('storage', st); setTimeout(f);
